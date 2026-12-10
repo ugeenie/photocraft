@@ -48,12 +48,25 @@ pub(crate) struct SvgImport {
     pub(crate) svg: Option<std::sync::Arc<Vec<u8>>>,
 }
 
+/// How many bytes the signature reads at most: the work a paste spends on the clipboard
+/// image must not grow with the image — a 36 MP clipboard is 144 MB.
+pub(super) const SIGNATURE_SAMPLES: usize = 65536;
+
+/// The bytes the signature reads: every byte of a small image, at most
+/// [`SIGNATURE_SAMPLES`] of a large one.
+pub(super) fn signature_sample(px: &[u8]) -> impl Iterator<Item = &u8> {
+    px.iter().step_by(px.len().div_ceil(SIGNATURE_SAMPLES).max(1))
+}
+
 pub(crate) fn clip_signature(w: u32, h: u32, px: &[u8]) -> u64 {
-    // Every byte counts: the old step_by(997) sampling could miss a change entirely in a small
-    // image (a 3×2 clip samples one byte), and the freshness guard would then call a genuinely
-    // newer OS clipboard image unchanged.
+    // A bounded sample of the bytes: every byte of a small image counts (the old
+    // step_by(997) sampling could miss a change entirely in a small image — a 3×2 clip
+    // samples one byte — and the freshness guard would then call a genuinely newer OS
+    // clipboard image unchanged), while a large clipboard costs the same as a small one.
+    // Hashing all 144 MB of a 36 MP clipboard on every paste is the work the review asked
+    // to bound.
     let mut sig = (w as u64) << 32 | h as u64;
-    for &b in px {
+    for &b in signature_sample(px) {
         sig = (sig ^ u64::from(b)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
     }
     sig

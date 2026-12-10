@@ -787,6 +787,17 @@ fn clip_signature_covers_every_byte() {
     assert_ne!(clipboard::clip_signature(3, 2, &a), clipboard::clip_signature(3, 2, &b), "even the last byte counts");
 }
 
+/// The signature's work is bounded: hashing the clipboard image must not cost more for a
+/// large image than for a small one (review on the clipboard — a 36 MP clipboard is 144 MB,
+/// and every paste hashed all of it).
+#[test]
+fn the_signature_bounds_the_work_of_a_large_clipboard() {
+    let small = [0u8; 24];
+    assert_eq!(clipboard::signature_sample(&small).count(), 24, "a small image is read entirely");
+    let large = vec![0u8; 4 * 1024 * 1024];
+    assert!(clipboard::signature_sample(&large).count() <= 65536, "a large clipboard is read a bounded number of times, not byte by byte");
+}
+
 /// Malformed OS clipboard metadata (huge dimensions, short buffer) must be rejected by the
 /// checked-arithmetic validation, never panic on an overflowing byte-length multiply —
 /// in calibration and in the import alike.
